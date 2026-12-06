@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -15,6 +15,7 @@ import {
   FolderOpen,
   Sparkles,
   Check,
+  GripVertical,
 } from 'lucide-react';
 import {
   ButtonVariant,
@@ -68,6 +69,72 @@ const BUTTON_VARIANT_STYLES: Record<ButtonVariant, string> = {
     'bg-white hover:bg-slate-100 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700',
 };
 
+function moveAndReorderTodo(
+  todos: TodoCard[],
+  cardId: string,
+  targetColumn: TodoColumnId,
+  targetVisibleCardIds: string[],
+  insertBeforeIndex: number
+): TodoCard[] {
+  const card = todos.find((td) => td.id === cardId);
+  if (!card) return todos;
+
+  const updatedCard: TodoCard = {
+    ...card,
+    column: targetColumn,
+    completed: targetColumn === 'done',
+  };
+
+  const remaining = todos.filter((td) => td.id !== cardId);
+  const targetIds = targetVisibleCardIds.filter((id) => id !== cardId);
+
+  if (targetIds.length === 0) {
+    return [...remaining, updatedCard];
+  }
+
+  let insertAt: number;
+  if (insertBeforeIndex <= 0) {
+    const firstIdx = remaining.findIndex((td) => td.id === targetIds[0]);
+    insertAt = firstIdx === -1 ? remaining.length : firstIdx;
+  } else if (insertBeforeIndex >= targetIds.length) {
+    const lastIdx = remaining.findIndex(
+      (td) => td.id === targetIds[targetIds.length - 1]
+    );
+    insertAt = lastIdx === -1 ? remaining.length : lastIdx + 1;
+  } else {
+    const refIdx = remaining.findIndex(
+      (td) => td.id === targetIds[insertBeforeIndex]
+    );
+    insertAt = refIdx === -1 ? remaining.length : refIdx;
+  }
+
+  const next = [...remaining];
+  next.splice(insertAt, 0, updatedCard);
+  return next;
+}
+
+interface DragState {
+  cardId: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  dx: number;
+  dy: number;
+  active: boolean;
+  sourceColumn: TodoColumnId;
+  sourceIndex: number;
+}
+
+const DropIndicatorLine: React.FC = () => (
+  <div
+    aria-hidden="true"
+    className="h-0.5 rounded-full bg-indigo-500 relative my-1 pointer-events-none"
+  >
+    <span className="absolute -left-1 -top-[3px] w-2 h-2 rounded-full bg-indigo-500" />
+    <span className="absolute -right-1 -top-[3px] w-2 h-2 rounded-full bg-indigo-500" />
+  </div>
+);
+
 export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
   project,
   onBack,
@@ -79,11 +146,29 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
 }) => {
   const { t } = useTranslation();
   const [cardFilter, setCardFilter] = useState('');
-  const [addingToColumn, setAddingToColumn] = useState<TodoColumnId | null>('todo');
+  const [addingToColumn, setAddingToColumn] = useState<TodoColumnId | null>(null);
   const [newTitle, setNewTitle] = useState('');
   const [newDesc, setNewDesc] = useState('');
-  const [draggedCardId, setDraggedCardId] = useState<string | null>(null);
-  const [dragOverColumn, setDragOverColumn] = useState<TodoColumnId | null>(null);
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    column: TodoColumnId;
+    index: number;
+  } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  const columnRefs = useRef<Record<TodoColumnId, HTMLDivElement | null>>({
+    todo: null,
+    in_progress: null,
+    done: null,
+  });
+  const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const handleRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const dragStateRef = useRef<DragState | null>(null);
+  const dropTargetRef = useRef<{ column: TodoColumnId; index: number } | null>(
+    null
+  );
+  dragStateRef.current = dragState;
+  dropTargetRef.current = dropTarget;
 
   const totalTodos = project.todos.length;
   const completedTodos = project.todos.filter((td) => td.completed).length;
@@ -190,10 +275,242 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
     );
   });
 
+  const filteredTodosRef = useRef(filteredTodos);
+  filteredTodosRef.current = filteredTodos;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+
+  useEffect(() => {
+    if (!dragState) return;
+
+    const cleanupDrag = () => {
+      document.documentElement.classList.remove('dragging-card');
+      setDragState(null);
+      setDropTarget(null);
+    };
+
+    const resolveDropTarget = (
+      clientX: number,
+      clientY: number,
+      currentDrag: DragState
+    ): { column: TodoColumnId; index: number } | null => {
+      let targetCol: TodoColumnId | null = null;
+      let nearestCol: TodoColumnId | null = null;
+      let nearestDist = Infinity;
+
+      for (const col of COLUMNS) {
+        const el = columnRefs.current[col.id];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (
+          clientX >= rect.left &&
+          clientX <= rect.right &&
+          clientY >= rect.top - 48 &&
+          clientY <= rect.bottom + 96
+        ) {
+          targetCol = col.id;
+          break;
+        }
+        if (clientY >= rect.top - 48 && clientY <= rect.bottom + 96) {
+          const dist =
+            clientX < rect.left
+              ? rect.left - clientX
+              : clientX > rect.right
+                ? clientX - rect.right
+                : 0;
+          if (dist < nearestDist && dist < 48) {
+            nearestDist = dist;
+            nearestCol = col.id;
+          }
+        }
+      }
+
+      const resolvedCol = targetCol ?? nearestCol;
+      if (!resolvedCol) return null;
+
+      const colCards = filteredTodosRef.current.filter(
+        (td) => td.column === resolvedCol && td.id !== currentDrag.cardId
+      );
+
+      let insertIndex = colCards.length;
+      for (let i = 0; i < colCards.length; i++) {
+        const cardEl = cardRefs.current[colCards[i].id];
+        if (!cardEl) continue;
+        const rect = cardEl.getBoundingClientRect();
+        const midpoint = rect.top + rect.height / 2;
+        if (clientY < midpoint) {
+          insertIndex = i;
+          break;
+        }
+      }
+
+      if (
+        resolvedCol === currentDrag.sourceColumn &&
+        insertIndex === currentDrag.sourceIndex
+      ) {
+        return null;
+      }
+
+      return { column: resolvedCol, index: insertIndex };
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const current = dragStateRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+
+      const dx = e.clientX - current.startX;
+      const dy = e.clientY - current.startY;
+      const isActive = current.active || Math.hypot(dx, dy) >= 4;
+
+      if (!isActive) return;
+
+      if (!current.active) {
+        document.documentElement.classList.add('dragging-card');
+      }
+
+      const nextDrag: DragState = {
+        ...current,
+        dx,
+        dy,
+        active: true,
+      };
+      setDragState(nextDrag);
+      setDropTarget(resolveDropTarget(e.clientX, e.clientY, nextDrag));
+    };
+
+    const handlePointerEnd = (e: PointerEvent) => {
+      const current = dragStateRef.current;
+      if (!current || e.pointerId !== current.pointerId) return;
+
+      const target = dropTargetRef.current;
+      if (e.type === 'pointerup' && current.active && target) {
+        const currentProj = projectRef.current;
+        const targetVisibleIds = filteredTodosRef.current
+          .filter((td) => td.column === target.column)
+          .map((td) => td.id);
+        const nextTodos = moveAndReorderTodo(
+          currentProj.todos,
+          current.cardId,
+          target.column,
+          targetVisibleIds,
+          target.index
+        );
+        onUpdateProject({
+          ...currentProj,
+          todos: nextTodos,
+          updatedAt: new Date().toISOString(),
+        });
+        const movedCard = currentProj.todos.find(
+          (td) => td.id === current.cardId
+        );
+        if (movedCard) {
+          setAnnouncement(
+            t('board.movedCardAnnouncement', {
+              title: movedCard.title || 'card',
+              column: t(`board.columns.${target.column}`),
+              position: target.index + 1,
+            })
+          );
+        }
+      }
+
+      cleanupDrag();
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        cleanupDrag();
+      }
+    };
+
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerEnd);
+    document.addEventListener('pointercancel', handlePointerEnd);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerEnd);
+      document.removeEventListener('pointercancel', handlePointerEnd);
+      document.removeEventListener('keydown', handleKeyDown);
+      document.documentElement.classList.remove('dragging-card');
+    };
+  }, [Boolean(dragState), onUpdateProject, t]);
+
+  const handleDragHandleKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    card: TodoCard,
+    colIdx: number,
+    cardIdx: number,
+    columnCards: TodoCard[]
+  ) => {
+    let targetCol: TodoColumnId = COLUMNS[colIdx].id;
+    let insertIndex = cardIdx;
+    let targetVisibleIds = columnCards.map((c) => c.id);
+
+    if (e.key === 'ArrowUp') {
+      if (cardIdx === 0) return;
+      e.preventDefault();
+      insertIndex = cardIdx - 1;
+    } else if (e.key === 'ArrowDown') {
+      if (cardIdx >= columnCards.length - 1) return;
+      e.preventDefault();
+      insertIndex = cardIdx + 1;
+    } else if (e.key === 'ArrowLeft') {
+      if (colIdx === 0) return;
+      e.preventDefault();
+      targetCol = COLUMNS[colIdx - 1].id;
+      targetVisibleIds = filteredTodos
+        .filter((td) => td.column === targetCol)
+        .map((td) => td.id);
+      insertIndex = targetVisibleIds.length;
+    } else if (e.key === 'ArrowRight') {
+      if (colIdx >= COLUMNS.length - 1) return;
+      e.preventDefault();
+      targetCol = COLUMNS[colIdx + 1].id;
+      targetVisibleIds = filteredTodos
+        .filter((td) => td.column === targetCol)
+        .map((td) => td.id);
+      insertIndex = targetVisibleIds.length;
+    } else {
+      return;
+    }
+
+    const nextTodos = moveAndReorderTodo(
+      project.todos,
+      card.id,
+      targetCol,
+      targetVisibleIds,
+      insertIndex
+    );
+    onUpdateProject({
+      ...project,
+      todos: nextTodos,
+      updatedAt: new Date().toISOString(),
+    });
+    setAnnouncement(
+      t('board.movedCardAnnouncement', {
+        title: card.title || 'card',
+        column: t(`board.columns.${targetCol}`),
+        position: insertIndex + 1,
+      })
+    );
+    requestAnimationFrame(() => {
+      cardRefs.current[card.id]?.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+      });
+      handleRefs.current[card.id]?.focus({ preventScroll: true });
+    });
+  };
+
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-5 pb-12">
+      <div role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </div>
       {/* Top Project Header Card */}
-      <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-5 shadow-sm">
+      <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-4 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <button
@@ -323,28 +640,23 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
         {COLUMNS.map((col, colIdx) => {
           const columnCards = filteredTodos.filter((td) => td.column === col.id);
           const isAddingHere = addingToColumn === col.id;
+          const isDropColumn = dropTarget?.column === col.id;
+          const nonDraggedCards =
+            dragState?.active
+              ? columnCards.filter((c) => c.id !== dragState.cardId)
+              : columnCards;
 
           return (
             <div
               key={col.id}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverColumn(col.id);
-              }}
-              onDragLeave={() => setDragOverColumn(null)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverColumn(null);
-                if (draggedCardId) {
-                  handleMoveCardColumn(draggedCardId, col.id);
-                  setDraggedCardId(null);
-                }
+              ref={(el) => {
+                columnRefs.current[col.id] = el;
               }}
               className={`rounded-2xl bg-slate-100/80 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800/90 border-t-4 ${
                 col.accentClass
               } p-3.5 transition-colors ${
-                dragOverColumn === col.id
-                  ? 'ring-2 ring-indigo-500/50 bg-indigo-50/40 dark:bg-indigo-950/20'
+                isDropColumn
+                  ? 'ring-2 ring-indigo-500/40 bg-indigo-50/40 dark:bg-indigo-950/20'
                   : ''
               }`}
             >
@@ -427,141 +739,218 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
               {/* Cards Stack */}
               <div className="space-y-2.5 min-h-[120px]">
                 {columnCards.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-300/80 dark:border-zinc-800 p-6 text-center">
-                    <p className="text-xs font-medium text-slate-400 dark:text-zinc-500">
-                      {t('board.emptyColumn')}
-                    </p>
-                    <p className="text-[11px] text-slate-400/80 dark:text-zinc-600 mt-0.5">
-                      {t('board.emptyColumnHint')}
-                    </p>
-                  </div>
-                ) : (
-                  columnCards.map((card) => (
-                    <div
-                      key={card.id}
-                      draggable
-                      onDragStart={() => setDraggedCardId(card.id)}
-                      onDragEnd={() => {
-                        setDraggedCardId(null);
-                        setDragOverColumn(null);
-                      }}
-                      className={`group rounded-xl bg-white dark:bg-zinc-900 border p-3.5 shadow-sm hover:shadow-md transition-[border-color,box-shadow,background-color] duration-150 ${
-                        card.completed
-                          ? 'border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-50/20 dark:bg-emerald-950/10'
-                          : 'border-slate-200/90 dark:border-zinc-800 hover:border-indigo-500/40'
-                      }`}
-                    >
-                      {/* Top Row: Checkbox + Direct Editable Title */}
-                      <div className="flex items-start gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleToggleCompleted(card.id)}
-                          title={
-                            card.completed
-                              ? t('board.markIncomplete')
-                              : t('board.markCompleted')
-                          }
-                          className={`mt-0.5 shrink-0 transition-transform active:scale-90 ${
-                            card.completed
-                              ? 'text-emerald-500 hover:text-emerald-600'
-                              : 'text-slate-400 hover:text-indigo-500 dark:text-zinc-500 dark:hover:text-indigo-400'
-                          }`}
-                        >
-                          {card.completed ? (
-                            <CheckCircle2 className="w-4 h-4" />
-                          ) : (
-                            <Circle className="w-4 h-4" />
-                          )}
-                        </button>
-
-                        <AutoResizeTextarea
-                          rows={1}
-                          value={card.title}
-                          onChange={(e) =>
-                            handleUpdateCardField(card.id, 'title', e.target.value)
-                          }
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              (e.target as HTMLTextAreaElement).blur();
-                            }
-                          }}
-                          placeholder={t('board.editCardTitlePlaceholder')}
-                          className={`w-full min-w-0 bg-transparent text-sm font-semibold leading-snug focus:outline-none focus:bg-slate-50 dark:focus:bg-zinc-800/70 rounded px-1 -mx-1 transition-colors ${
-                            card.completed
-                              ? 'line-through text-slate-400 dark:text-zinc-500'
-                              : 'text-slate-800 dark:text-zinc-100'
-                          }`}
-                        />
-                      </div>
-
-                      {/* Direct Editable Description */}
-                      <div className="mt-1 pl-6">
-                        <AutoResizeTextarea
-                          rows={1}
-                          value={card.description}
-                          onChange={(e) =>
-                            handleUpdateCardField(
-                              card.id,
-                              'description',
-                              e.target.value
-                            )
-                          }
-                          placeholder={t('board.editCardDescPlaceholder')}
-                          className={`w-full min-w-0 bg-transparent text-xs leading-relaxed focus:outline-none focus:bg-slate-50 dark:focus:bg-zinc-800/70 rounded px-1.5 py-1 -mx-1.5 transition-colors ${
-                            card.completed
-                              ? 'text-slate-400 dark:text-zinc-500'
-                              : 'text-slate-600 dark:text-zinc-400 placeholder:text-slate-300 dark:placeholder:text-zinc-600'
-                          }`}
-                        />
-                      </div>
-
-                      {/* Card Footer: Column Move & Delete */}
-                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800/70 flex items-center justify-between opacity-70 group-hover:opacity-100 transition-opacity">
-                        <div className="flex items-center gap-1">
-                          {colIdx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMoveCardColumn(
-                                  card.id,
-                                  COLUMNS[colIdx - 1].id
-                                )
-                              }
-                              title={t('board.moveLeft')}
-                              className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400"
-                            >
-                              <ChevronLeft className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          {colIdx < COLUMNS.length - 1 && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleMoveCardColumn(
-                                  card.id,
-                                  COLUMNS[colIdx + 1].id
-                                )
-                              }
-                              title={t('board.moveRight')}
-                              className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400"
-                            >
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCard(card.id)}
-                          title={t('board.deleteCard')}
-                          className="p-1 rounded-md hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-colors"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+                  <>
+                    {isDropColumn && <DropIndicatorLine />}
+                    <div className="rounded-xl border border-dashed border-slate-300/80 dark:border-zinc-800 p-6 text-center">
+                      <p className="text-xs font-medium text-slate-400 dark:text-zinc-500">
+                        {t('board.emptyColumn')}
+                      </p>
+                      <p className="text-[11px] text-slate-400/80 dark:text-zinc-600 mt-0.5">
+                        {t('board.emptyColumnHint')}
+                      </p>
                     </div>
-                  ))
+                  </>
+                ) : (
+                  columnCards.map((card, cardIdx) => {
+                    const isBeingDragged =
+                      Boolean(dragState?.active) &&
+                      dragState?.cardId === card.id;
+                    const nonDraggedIdx = nonDraggedCards.findIndex(
+                      (c) => c.id === card.id
+                    );
+                    const showDropBefore =
+                      isDropColumn &&
+                      nonDraggedIdx !== -1 &&
+                      dropTarget?.index === nonDraggedIdx;
+                    const showDropAtEnd =
+                      isDropColumn &&
+                      cardIdx === columnCards.length - 1 &&
+                      dropTarget?.index === nonDraggedCards.length;
+
+                    return (
+                      <React.Fragment key={card.id}>
+                        {showDropBefore && <DropIndicatorLine />}
+                        <div
+                          ref={(el) => {
+                            cardRefs.current[card.id] = el;
+                          }}
+                          style={
+                            isBeingDragged && dragState
+                              ? {
+                                  transform: `translate3d(${dragState.dx}px, ${dragState.dy}px, 0) scale(1.02)`,
+                                  zIndex: 50,
+                                  position: 'relative',
+                                  pointerEvents: 'none',
+                                }
+                              : undefined
+                          }
+                          className={`group rounded-xl bg-white dark:bg-zinc-900 border p-3.5 shadow-sm transition-[border-color,box-shadow,background-color] duration-150 ${
+                            isBeingDragged
+                              ? 'shadow-xl ring-2 ring-indigo-500/50 border-indigo-500/60'
+                              : card.completed
+                                ? 'hover:shadow-md border-emerald-500/30 dark:border-emerald-500/25 bg-emerald-50/20 dark:bg-emerald-950/10'
+                                : 'hover:shadow-md border-slate-200/90 dark:border-zinc-800 hover:border-indigo-500/40'
+                          }`}
+                        >
+                          {/* Top Row: Drag Handle + Checkbox + Direct Editable Title */}
+                          <div className="flex items-start gap-2">
+                            <button
+                              ref={(el) => {
+                                handleRefs.current[card.id] = el;
+                              }}
+                              type="button"
+                              onPointerDown={(e) => {
+                                if (e.button !== 0 || dragStateRef.current) return;
+                                try {
+                                  e.currentTarget.setPointerCapture(e.pointerId);
+                                } catch {
+                                  // Ignore if capture is unavailable
+                                }
+                                setDragState({
+                                  cardId: card.id,
+                                  pointerId: e.pointerId,
+                                  startX: e.clientX,
+                                  startY: e.clientY,
+                                  dx: 0,
+                                  dy: 0,
+                                  active: false,
+                                  sourceColumn: col.id,
+                                  sourceIndex: cardIdx,
+                                });
+                              }}
+                              onKeyDown={(e) =>
+                                handleDragHandleKeyDown(
+                                  e,
+                                  card,
+                                  colIdx,
+                                  cardIdx,
+                                  columnCards
+                                )
+                              }
+                              aria-label={t('board.dragCard', {
+                                title: card.title || 'card',
+                              })}
+                              className="drag-handle mt-0.5 -ml-1 p-0.5 rounded text-slate-300 hover:text-slate-500 dark:text-zinc-600 dark:hover:text-zinc-300 cursor-grab active:cursor-grabbing shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            >
+                              <GripVertical className="w-3.5 h-3.5" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleToggleCompleted(card.id)}
+                              title={
+                                card.completed
+                                  ? t('board.markIncomplete')
+                                  : t('board.markCompleted')
+                              }
+                              className={`mt-0.5 shrink-0 transition-transform active:scale-90 ${
+                                card.completed
+                                  ? 'text-emerald-500 hover:text-emerald-600'
+                                  : 'text-slate-400 hover:text-indigo-500 dark:text-zinc-500 dark:hover:text-indigo-400'
+                              }`}
+                            >
+                              {card.completed ? (
+                                <CheckCircle2 className="w-4 h-4" />
+                              ) : (
+                                <Circle className="w-4 h-4" />
+                              )}
+                            </button>
+
+                            <AutoResizeTextarea
+                              rows={1}
+                              value={card.title}
+                              onChange={(e) =>
+                                handleUpdateCardField(
+                                  card.id,
+                                  'title',
+                                  e.target.value
+                                )
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' && !e.shiftKey) {
+                                  e.preventDefault();
+                                  (e.target as HTMLTextAreaElement).blur();
+                                }
+                              }}
+                              placeholder={t('board.editCardTitlePlaceholder')}
+                              className={`w-full min-w-0 bg-transparent text-sm font-semibold leading-snug focus:outline-none focus:bg-slate-50 dark:focus:bg-zinc-800/70 rounded px-1 -mx-1 transition-colors ${
+                                card.completed
+                                  ? 'line-through text-slate-400 dark:text-zinc-500'
+                                  : 'text-slate-800 dark:text-zinc-100'
+                              }`}
+                            />
+                          </div>
+
+                          {/* Direct Editable Description */}
+                          <div className="mt-1 pl-10">
+                            <AutoResizeTextarea
+                              rows={1}
+                              value={card.description}
+                              onChange={(e) =>
+                                handleUpdateCardField(
+                                  card.id,
+                                  'description',
+                                  e.target.value
+                                )
+                              }
+                              placeholder={t('board.editCardDescPlaceholder')}
+                              className={`w-full min-w-0 bg-transparent text-xs leading-relaxed focus:outline-none focus:bg-slate-50 dark:focus:bg-zinc-800/70 rounded px-1.5 py-1 -mx-1.5 transition-colors ${
+                                card.completed
+                                  ? 'text-slate-400 dark:text-zinc-500'
+                                  : 'text-slate-600 dark:text-zinc-400 placeholder:text-slate-300 dark:placeholder:text-zinc-600'
+                              }`}
+                            />
+                          </div>
+
+                          {/* Card Footer: Column Move & Delete */}
+                          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-zinc-800/70 flex items-center justify-between opacity-70 group-hover:opacity-100 transition-opacity">
+                            <div className="flex items-center gap-1">
+                              {colIdx > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleMoveCardColumn(
+                                      card.id,
+                                      COLUMNS[colIdx - 1].id
+                                    )
+                                  }
+                                  title={t('board.moveLeft')}
+                                  className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400"
+                                >
+                                  <ChevronLeft className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {colIdx < COLUMNS.length - 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleMoveCardColumn(
+                                      card.id,
+                                      COLUMNS[colIdx + 1].id
+                                    )
+                                  }
+                                  title={t('board.moveRight')}
+                                  className="p-1 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400"
+                                >
+                                  <ChevronRight className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCard(card.id)}
+                              title={t('board.deleteCard')}
+                              className="p-1 rounded-md hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        {showDropAtEnd && <DropIndicatorLine />}
+                      </React.Fragment>
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -573,7 +962,7 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2">
         {/* Project Notes / Scratchpad */}
         <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-5 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <StickyNote className="w-4 h-4 text-amber-500" />
               <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">
@@ -584,9 +973,6 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
               {t('board.notesSection.savedIndicator')}
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-zinc-400 mb-3">
-            {t('board.notesSection.subtitle')}
-          </p>
           <textarea
             rows={6}
             value={project.notes}
@@ -602,9 +988,6 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
             <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">
               {t('board.resourcesSection.title')}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-              {t('board.resourcesSection.subtitle')}
-            </p>
           </div>
 
           {project.rootDirectory && (

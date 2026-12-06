@@ -4,11 +4,11 @@
     "subtitle": "Personal Project Workspace & Command Center",
     "storageBadge": "Synced locally",
     "newProject": "New Project",
-    "searchPlaceholder": "Filter projects by name, tag, or path...",
+    "searchPlaceholder": "Filter projects...",
     "clearSearch": "Clear filter",
-    "allCategories": "All Projects",
+    "allCategories": "All",
     "pinnedOnly": "Pinned",
-    "activeTodosFilter": "With Pending Tasks",
+    "activeTodosFilter": "Pending",
     "theme": {
       "system": "System Theme (Auto)",
       "light": "Light Theme",
@@ -22,29 +22,29 @@
     "emptyState": {
       "noMatchTitle": "No projects match your filter",
       "noMatchDescription": "Try searching for a different project name or reset your active filters.",
-      "resetFilters": "Reset Filters",
+      "resetFilters": "Reset",
       "noProjectsTitle": "Your Project Hub is empty",
       "noProjectsDescription": "Create your first project to organize directories, shortcuts, commands, URLs, and tasks.",
-      "createFirst": "Create First Project"
+      "createFirst": "New Project"
     }
   },
   "card": {
     "clickHint": "Click card to trigger {{count}} configured action(s)",
     "clickHintSingle": "Click card: {{label}}",
-    "openBoard": "Board & Overview",
-    "editProject": "Configure Project",
+    "openBoard": "Board",
+    "editProject": "Configure",
     "pinProject": "Pin / Unpin project",
     "tasksProgress": "{{completed}}/{{total}} tasks",
     "noTasksYet": "No tasks yet",
     "allTasksDone": "All {{total}} done!",
-    "primaryActionsBadge": "{{count}} click actions",
-    "primaryActionSingleBadge": "1 click action",
+    "primaryActionsBadge": "{{count}} actions",
+    "primaryActionSingleBadge": "1 action",
     "quickActionsTitle": "Quick Actions",
     "viewActionsPopup": "Actions ({{count}})",
-    "actionsPopupTitle": "Actions & Shortcuts",
+    "actionsPopupTitle": "Actions",
     "actionsPopupHint": "Hover to view all actions",
     "quickLaunch": "Launch",
-    "noButtonsConfigured": "No quick buttons configured",
+    "noButtonsConfigured": "No actions",
     "runPrimaryActions": "Run Primary Actions"
   },
   "actionTypes": {
@@ -66,9 +66,9 @@
     "open_board": "Opens the dedicated To-Do board, notes, and project overview inside HubPro"
   },
   "board": {
-    "backToHub": "Back to Hub",
-    "runCardClickActions": "Trigger Project Launch ({{count}})",
-    "configureProject": "Configure Project",
+    "backToHub": "To Hub",
+    "runCardClickActions": "Trigger Launch ({{count}})",
+    "configureProject": "Configure",
     "tabs": {
       "todos": "To-Do Cards",
       "overview": "Overview, Notes & Resources"
@@ -78,10 +78,10 @@
       "in_progress": "In Progress",
       "done": "Completed"
     },
-    "addCard": "Add Card",
+    "addCard": "Add",
     "newCardTitlePlaceholder": "Card title (e.g. Implement auth flow)...",
     "newCardDescPlaceholder": "Description, details, or checklist notes...",
-    "saveCard": "Add Card",
+    "saveCard": "Add",
     "cancel": "Cancel",
     "editCardTitlePlaceholder": "Card title...",
     "editCardDescPlaceholder": "Add a description...",
@@ -90,31 +90,33 @@
     "moveLeft": "Move to previous column",
     "moveRight": "Move to next column",
     "deleteCard": "Delete card",
-    "emptyColumn": "No cards in this stage",
-    "emptyColumnHint": "Click '+ Add Card' above to create a task card",
-    "progressSummary": "{{completed}} of {{total}} tasks completed ({{percent}}%)",
-    "filterCardsPlaceholder": "Filter cards by title or description...",
+    "dragCard": "Drag to reorder {{title}}",
+    "movedCardAnnouncement": "Moved {{title}} to {{column}}, position {{position}}",
+    "emptyColumn": "Empty",
+    "emptyColumnHint": "Drop a card here or click + Add",
+    "progressSummary": "{{completed}}/{{total}} done ({{percent}}%)",
+    "filterCardsPlaceholder": "Filter cards...",
     "showCompleted": "Show Completed",
     "quickAddTitle": "Quick New Task Card",
     "notesSection": {
-      "title": "Project Notes & Scratchpad",
+      "title": "Notes",
       "subtitle": "Jot down architecture notes, credentials hints, deployment steps, or ideas",
-      "placeholder": "Write anything pertinent to this project here... (saved automatically)",
+      "placeholder": "Project notes (auto-saved)...",
       "savedIndicator": "Auto-saved"
     },
     "resourcesSection": {
-      "title": "Project Directories, Links & Resources",
+      "title": "Resources",
       "subtitle": "Everything related to this project grouped in one place",
       "rootDirLabel": "Root Directory",
       "openInFinder": "Finder",
       "openInAntigravity": "Antigravity",
       "configuredButtons": "Configured Action Buttons",
-      "primaryClickSequence": "Primary Card Click Sequence"
+      "primaryClickSequence": "Launch Sequence"
     }
   },
   "modal": {
-    "createTitle": "Create New Project",
-    "editTitle": "Configure Project - {{name}}",
+    "createTitle": "New Project",
+    "editTitle": "Configure — {{name}}",
     "tabs": {
       "general": "General & Preview",
       "clickActions": "Card Click Actions",
@@ -190,12 +192,12 @@
       "remove": "Remove"
     },
     "footer": {
-      "deleteProject": "Delete Project",
+      "deleteProject": "Delete",
       "confirmDelete": "Click again to confirm deletion",
       "duplicateProject": "Duplicate",
       "cancel": "Cancel",
-      "save": "Save Project",
-      "create": "Create Project"
+      "save": "Save",
+      "create": "Create"
     }
   },
   "toast": {
@@ -207,15 +209,21 @@
   },
   "documentViewer": {
     "title": "Document Viewer",
-    "copy": "Copy Path",
+    "copy": "Copy",
     "copyPath": "Copy document path",
     "copyPathHint": "Click to copy full path",
     "copied": "Copied!",
     "searchPlaceholder": "Search (⌘F)...",
-    "openExternal": "Open with App",
+    "openExternal": "Open App",
     "openExternalTooltip": "Open in system default application",
     "loading": "Loading document...",
     "errorTitle": "Could not load document preview",
     "tryOpeningExternally": "Open in External Application"
+  },
+  "tabs": {
+    "hub": "Hub",
+    "newTab": "New Tab (⌘T)",
+    "closeTab": "Close tab",
+    "tabListLabel": "Open workspaces"
   }
 }

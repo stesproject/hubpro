@@ -188,3 +188,32 @@
 .dark ::-webkit-scrollbar-thumb {
   background: rgba(82, 82, 91, 0.5);
 }
+
+.dragging-card,
+.dragging-card * {
+  cursor: grabbing !important;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.drag-handle {
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.hubpro-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: 2px solid #6366f1;
+}
