@@ -379,10 +379,18 @@ export const App: React.FC = () => {
   };
 
   const handleDuplicateProject = (source: Project) => {
+    const parsed: Project = JSON.parse(JSON.stringify(source));
+    const stamp = Date.now();
     const copy: Project = {
-      ...JSON.parse(JSON.stringify(source)),
-      id: `proj-${Date.now()}`,
+      ...parsed,
+      id: `proj-${stamp}`,
       name: `${source.name} (Copy)`,
+      noteTabs: Array.isArray(parsed.noteTabs)
+        ? parsed.noteTabs.map((tab, idx) => ({
+            ...tab,
+            id: `note-tab-${stamp}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          }))
+        : undefined,
       updatedAt: new Date().toISOString(),
     };
     persistAndSetProjects([copy, ...projects]);

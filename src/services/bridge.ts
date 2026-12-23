@@ -1,8 +1,47 @@
 import { invoke } from '@tauri-apps/api/core';
 import { DEFAULT_PROJECTS } from '../data/defaultProjects';
-import { ConfiguredAction, Project } from '../types/project';
+import { ConfiguredAction, Project, ProjectNoteTab } from '../types/project';
 
 const LOCAL_STORAGE_KEY = 'hubpro_projects_v1';
+
+function normalizeProject(project: Project): Project {
+  const rawTabs = Array.isArray(project.noteTabs) ? project.noteTabs : [];
+  let noteTabs: ProjectNoteTab[];
+
+  if (rawTabs.length > 0) {
+    noteTabs = rawTabs.map((tab, idx) => ({
+      id:
+        typeof tab?.id === 'string' && tab.id.trim()
+          ? tab.id
+          : `note-tab-${project.id}-${idx}`,
+      title:
+        typeof tab?.title === 'string' && tab.title.trim()
+          ? tab.title.trim()
+          : idx === 0
+            ? 'General'
+            : `Note ${idx + 1}`,
+      content: typeof tab?.content === 'string' ? tab.content : '',
+    }));
+  } else {
+    noteTabs = [
+      {
+        id: `note-tab-${project.id}-default`,
+        title: 'General',
+        content: typeof project.notes === 'string' ? project.notes : '',
+      },
+    ];
+  }
+
+  return {
+    ...project,
+    notes: typeof project.notes === 'string' ? project.notes : noteTabs[0].content,
+    noteTabs,
+  };
+}
+
+function normalizeProjects(projects: Project[]): Project[] {
+  return projects.map(normalizeProject);
+}
 
 export function isTauriEnvironment(): boolean {
   return (
@@ -30,7 +69,7 @@ export async function loadProjects(): Promise<Project[]> {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           localStorage.setItem(LOCAL_STORAGE_KEY, raw);
-          return parsed;
+          return normalizeProjects(parsed);
         }
       }
       // First run or uninitialized: save default projects to ~/.hubpro/projects.json
@@ -46,7 +85,7 @@ export async function loadProjects(): Promise<Project[]> {
     if (cached !== null && cached !== undefined) {
       const parsed = JSON.parse(cached);
       if (Array.isArray(parsed)) {
-        return parsed;
+        return normalizeProjects(parsed);
       }
     }
   } catch (err) {

@@ -185,6 +185,13 @@ export const ProjectConfigModal: React.FC<ProjectConfigModalProps> = ({
           ],
           todos: [],
           notes: '',
+          noteTabs: [
+            {
+              id: `note-tab-${Date.now()}`,
+              title: t('board.notesSection.defaultTabTitle'),
+              content: '',
+            },
+          ],
           updatedAt: new Date().toISOString(),
         }
   );

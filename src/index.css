@@ -217,3 +217,72 @@
   inset-block-end: 0;
   border-block-end: 2px solid #6366f1;
 }
+
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.hubpro-note-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  border-block-end: 2px solid #6366f1;
+}
+
+.hubpro-note-tabs-scroller {
+  --fade-size: 1.5rem;
+  scroll-padding-inline: 1.5rem;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start),
+    black calc(100% - var(--fade-end)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start),
+    black calc(100% - var(--fade-end)),
+    transparent
+  );
+  transition: --fade-start 0.2s, --fade-end 0.2s;
+}
+
+.hubpro-note-tabs-scroller.more-start {
+  --fade-start: var(--fade-size);
+}
+
+.hubpro-note-tabs-scroller.more-end {
+  --fade-end: var(--fade-size);
+}
+
+@supports (animation-timeline: scroll()) {
+  .hubpro-note-tabs-scroller {
+    animation: note-tabs-fade-start linear both, note-tabs-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+    transition: none;
+  }
+}
+
+@keyframes note-tabs-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes note-tabs-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}

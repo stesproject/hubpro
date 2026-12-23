@@ -65,6 +65,12 @@ export interface TodoCard {
   createdAt: string;
 }
 
+export interface ProjectNoteTab {
+  id: string;
+  title: string;
+  content: string;
+}
+
 export interface Project {
   id: string;
   name: string;
@@ -82,6 +88,8 @@ export interface Project {
   todos: TodoCard[];
   /** Freeform notes / scratchpad for the project */
   notes: string;
+  /** Tabbed notes with custom titles */
+  noteTabs?: ProjectNoteTab[];
   updatedAt: string;
 }
 

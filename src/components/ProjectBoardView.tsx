@@ -11,7 +11,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Search,
-  StickyNote,
   FolderOpen,
   Sparkles,
   Check,
@@ -22,11 +21,13 @@ import {
   ConfiguredAction,
   Project,
   ProjectActionButton,
+  ProjectNoteTab,
   TodoCard,
   TodoColumnId,
 } from '../types/project';
 import { ActionIcon } from './ActionIcon';
 import { AutoResizeTextarea } from './AutoResizeTextarea';
+import { ProjectNotesPanel } from './ProjectNotesPanel';
 
 interface ProjectBoardViewProps {
   project: Project;
@@ -258,10 +259,11 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
     });
   };
 
-  const handleNotesChange = (notes: string) => {
+  const handleNoteTabsChange = (noteTabs: ProjectNoteTab[]) => {
     onUpdateProject({
       ...project,
-      notes,
+      noteTabs,
+      notes: noteTabs[0]?.content ?? '',
       updatedAt: new Date().toISOString(),
     });
   };
@@ -961,26 +963,12 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({
       {/* Bottom Overview: Project Notes & Grouped Resources */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pt-2">
         {/* Project Notes / Scratchpad */}
-        <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-5 shadow-sm flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <StickyNote className="w-4 h-4 text-amber-500" />
-              <h3 className="text-sm font-bold text-slate-800 dark:text-zinc-100">
-                {t('board.notesSection.title')}
-              </h3>
-            </div>
-            <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-              {t('board.notesSection.savedIndicator')}
-            </span>
-          </div>
-          <textarea
-            rows={6}
-            value={project.notes}
-            onChange={(e) => handleNotesChange(e.target.value)}
-            placeholder={t('board.notesSection.placeholder')}
-            className="w-full flex-1 p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-950/60 border border-slate-200/80 dark:border-zinc-800 text-xs font-mono leading-relaxed text-slate-800 dark:text-zinc-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40 resize-y"
-          />
-        </div>
+        <ProjectNotesPanel
+          projectId={project.id}
+          notes={project.notes}
+          noteTabs={project.noteTabs}
+          onChangeNoteTabs={handleNoteTabsChange}
+        />
 
         {/* Grouped Directories, Actions & Links */}
         <div className="rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 p-5 shadow-sm space-y-4">
